@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import dashboardService from "../services/dashboardService";
 import { formatCurrency, formatShortDateWithYear } from "../utils/formatUtils";
-import { getTorontoTodayStr } from "../utils/dateUtils";
+import { nextChargeFormRow } from "../utils/nextCharge";
 import { useTorontoToday } from "../hooks/useTorontoMonth";
 import AddTransactionModal from "../components/Modals/AddTransactionModal";
 import ConfirmDeleteModal from "../components/Modals/ConfirmDeleteModal";
@@ -65,45 +65,18 @@ const SubscriptionsPage = () => {
   }, [loadSubscriptions]);
 
   const handleEditNextCharge = async (sub) => {
-    // Attempt to load full transaction details from ledger or create an edit payload
-    try {
-      // The next charge is upcoming, so it is in the Ledger's first page
-      const ledger = (await dashboardService.fetchLedger()).rows || [];
-      const match = ledger.find((t) => t.id === sub.nextTransactionId);
-      if (match) {
-        setEditingTx(match);
-      } else {
-        setEditingTx({
-          id: sub.nextTransactionId,
-          type: "expense",
-          name: sub.name,
-          amount: sub.latestAmount,
-          category: sub.category,
-          date: sub.nextDate || getTorontoTodayStr(),
-          recurrence: sub.cadence,
-          isTaxExclusive: sub.isTaxExclusive,
-          taxRate: sub.taxRate,
-          baseAmount: sub.baseAmount,
-          is_paid: false,
-        });
+    let ledgerRows = [];
+    // With nothing scheduled there is no row to look up: the form creates the next charge
+    if (sub.nextDate) {
+      try {
+        // The next charge is upcoming, so it is in the Ledger's first page
+        ledgerRows = (await dashboardService.fetchLedger()).rows || [];
+      } catch {
+        // The form opens from the subscription's own details instead
       }
-      setIsTxModalOpen(true);
-    } catch {
-      setEditingTx({
-        id: sub.nextTransactionId,
-        type: "expense",
-        name: sub.name,
-        amount: sub.latestAmount,
-        category: sub.category,
-        date: sub.nextDate || getTorontoTodayStr(),
-        recurrence: sub.cadence,
-        isTaxExclusive: sub.isTaxExclusive,
-        taxRate: sub.taxRate,
-        baseAmount: sub.baseAmount,
-        is_paid: false,
-      });
-      setIsTxModalOpen(true);
     }
+    setEditingTx(nextChargeFormRow(sub, ledgerRows, todayStr));
+    setIsTxModalOpen(true);
   };
 
   const handleConfirmCancel = async () => {
@@ -298,7 +271,7 @@ const SubscriptionsPage = () => {
                       className="flex-1 min-h-[40px] px-3 rounded-lg bg-zinc-900 border border-white/10 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Pencil size={13} className="text-zinc-400" />
-                      <span>Edit next charge</span>
+                      <span>{sub.nextDate ? "Edit next charge" : "Schedule next charge"}</span>
                     </button>
                     <button
                       type="button"
@@ -460,7 +433,7 @@ const SubscriptionsPage = () => {
                             type="button"
                             onClick={() => handleEditNextCharge(sub)}
                             className="btn-ghost-icon text-zinc-400 hover:text-zinc-100"
-                            title="Edit next charge"
+                            title={sub.nextDate ? "Edit next charge" : "Schedule next charge"}
                           >
                             <Pencil size={13} />
                           </button>

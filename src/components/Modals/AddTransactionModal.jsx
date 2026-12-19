@@ -101,7 +101,9 @@ const AddTransactionModal = ({
   const [error, setError] = useState(null);
   // The receipt the camera read into this form (AI5); shown as a line to check before saving
   const [receiptDraft, setReceiptDraft] = useState(null);
-  const isEditing = !!existingTransaction;
+  // A prefilled row without an id isn't saved yet (a subscription's next charge): saving creates it
+  const isEditing = Boolean(existingTransaction?.id);
+  const isScheduling = Boolean(existingTransaction) && !isEditing;
   // A row opened from a list that didn't load its notes and tags leaves them alone, so a save can't wipe them
   const notesTagsLoaded =
     !isEditing || existingTransaction.tags !== undefined || existingTransaction.notes !== undefined;
@@ -139,7 +141,7 @@ const AddTransactionModal = ({
       setAlreadyInCardBalance(false);
       setError(null);
       setReceiptDraft(null);
-      if (isEditing) {
+      if (existingTransaction) {
         setName(existingTransaction.name || existingTransaction.title || "");
         const isInc =
           existingTransaction.type === "income" ||
@@ -209,7 +211,7 @@ const AddTransactionModal = ({
         setTags([]);
       }
     }
-  }, [existingTransaction, isOpen, isEditing, todayStr]);
+  }, [existingTransaction, isOpen, todayStr]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -449,6 +451,7 @@ const AddTransactionModal = ({
             creditCardId: hasTarget ? null : selectedCard || null,
             targetAccountId: finalTargetAccountId,
             paid_with_credit_card: hasTarget ? false : !!selectedCard,
+            ...(isScheduling ? { recurringGroupId: existingTransaction.recurringGroupId } : {}),
             ...(showCardBalanceToggle && !alreadyInCardBalance
               ? { applyToBalance: true }
               : {}),
@@ -557,11 +560,11 @@ const AddTransactionModal = ({
         {/* Top Header Bar with Type Switcher & Close Button */}
         <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-white/[0.06]">
           <h2 id="add-tx-title" className="text-sm font-semibold text-zinc-200 tracking-tight">
-            {isEditing ? "Edit Transaction" : "New Transaction"}
+            {isEditing ? "Edit Transaction" : isScheduling ? "Schedule Next Charge" : "New Transaction"}
           </h2>
 
           <div className="flex items-center gap-2">
-            {!isEditing && (
+            {!existingTransaction && (
               <div className="inline-flex p-0.5 bg-zinc-950 border border-white/[0.08] rounded-lg">
                 <button
                   type="button"
@@ -590,7 +593,7 @@ const AddTransactionModal = ({
               </div>
             )}
 
-            {!isEditing && (
+            {!existingTransaction && (
               <ReceiptScanButton
                 onDraft={handleReceiptDraft}
                 disabled={isSubmitting}
@@ -1441,6 +1444,8 @@ const AddTransactionModal = ({
                 ? "Saving..."
                 : isEditing
                 ? "Save Changes"
+                : isScheduling
+                ? "Schedule Charge"
                 : type === "income"
                 ? "Record Income"
                 : "Record Expense"}
