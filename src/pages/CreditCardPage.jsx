@@ -5,6 +5,7 @@ import AddCreditCardModal from "../components/Modals/AddCreditCardModal";
 import AddCreditCardPaymentModal from "../components/Modals/AddCreditCardPaymentModal";
 import EditCreditCardModal from "../components/Modals/EditCreditCardModal";
 import RetireAccountModal from "../components/Modals/RetireAccountModal";
+import CashAdvanceModal from "../components/Modals/CashAdvanceModal";
 import SyncStatementModal from "../components/Modals/SyncStatementModal";
 import dashboardService from "../services/dashboardService";
 import CompactSummaryBar from "../components/Common/CompactSummaryBar";
@@ -23,6 +24,8 @@ const CreditCardPage = () => {
   const [activeCard, setActiveCard] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [syncTarget, setSyncTarget] = useState(null);
+
+  const [advanceTarget, setAdvanceTarget] = useState(null);
 
   const [fixingId, setFixingId] = useState(null);
   // Amount for the Pay dialog when it opens from a shared card payment (/credit-cards?pay=<id>&amount=)
@@ -342,11 +345,20 @@ const CreditCardPage = () => {
                       }}
                     />
                   </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
                     <span className="text-[11px] text-zinc-400 tabular-nums">
                       {utilization.toFixed(0)}% utilization
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 ml-auto">
+                      <button
+                        type="button"
+                        onClick={() => setAdvanceTarget(card)}
+                        className="btn-secondary min-h-10 !px-3 !text-xs"
+                        title="Record a cash advance into Checking"
+                        aria-label={`Cash advance from ${card.name}`}
+                      >
+                        Advance
+                      </button>
                       <button
                         type="button"
                         onClick={() => setSyncTarget(card)}
@@ -391,6 +403,13 @@ const CreditCardPage = () => {
         refreshData={fetchCreditCards}
         card={activeCard}
       />
+      {advanceTarget && (
+        <CashAdvanceModal
+          card={advanceTarget}
+          onClose={() => setAdvanceTarget(null)}
+          onSaved={fetchCreditCards}
+        />
+      )}
       {syncTarget && (
         <SyncStatementModal
           account={{

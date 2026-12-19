@@ -43,6 +43,8 @@ import {
 } from "../../utils/undoDelete";
 import { getTorontoTodayStr, addDaysToDateStr } from "../../utils/dateUtils";
 import NotesTagsField from "./NotesTagsField";
+import CashAdvanceModal from "./CashAdvanceModal";
+import { isCashAdvance } from "../../utils/cashAdvance";
 import ReceiptScanButton from "../Common/ReceiptScanButton";
 import { receiptFormFields, receiptDraftSummary, receiptDraftGaps } from "../../utils/receiptDraft";
 
@@ -1457,4 +1459,18 @@ const AddTransactionModal = ({
   );
 };
 
-export default AddTransactionModal;
+// A cash advance moves two balances at once, so it has its own short form
+const TransactionModal = (props) =>
+  props.isOpen && props.existingTransaction?.id && isCashAdvance(props.existingTransaction) ? (
+    <CashAdvanceModal
+      key={props.existingTransaction.id}
+      existing={props.existingTransaction}
+      onClose={props.onClose}
+      onSaved={props.refreshData}
+      onDelete={props.onDelete}
+    />
+  ) : (
+    <AddTransactionModal {...props} />
+  );
+
+export default TransactionModal;
