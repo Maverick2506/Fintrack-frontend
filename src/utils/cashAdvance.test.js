@@ -1,5 +1,5 @@
 /* global process */
-import { isCashAdvance, checkCashAdvance, cashAdvanceToast } from "./cashAdvance.js";
+import { defaultAdvanceName, isCashAdvance, checkCashAdvance, cashAdvanceToast } from "./cashAdvance.js";
 
 function assert(condition, message) {
   if (condition) {
@@ -30,4 +30,8 @@ assert(toast(false, false) === "$300.00 added to Checking and to what you owe on
 assert(toast(true, false) === "$300.00 added to CIBC. Checking already included it.", "Only the card changed");
 assert(toast(false, true) === "$300.00 added to Checking. CIBC's balance already included it.", "Only Checking changed");
 assert(/Both balances already/.test(toast(true, true)), "Neither changed");
+assert(check("12,50").amount === 12.5, "12,50 is twelve fifty, not 1250");
+assert(["abc", "1.2.3"].every((v) => !check(v).canSave && /like 250/.test(check(v).error)), "An amount it can't read says so");
+assert(defaultAdvanceName("CIBC") === "Cash advance from CIBC", "Default name");
+assert(cashAdvanceToast({ isDuplicate: true }, "CIBC", 300) === "That $300.00 cash advance was already saved.", "A retry without an amount in the answer shows what was sent");
 assert(/already saved/.test(cashAdvanceToast({ amount: "300.00", isDuplicate: true }, "CIBC")), "A retry says it was already saved");
