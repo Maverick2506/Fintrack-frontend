@@ -157,6 +157,10 @@ const dashboardService = {
     return data;
   },
 
+  // { amount, date, name?, notes?, tags?, clientRef }: money from the card into Checking. The caller toasts.
+  addCashAdvance: async (cardId, data) =>
+    handleRequest(postWithClientRef(`/credit-cards/${cardId}/cash-advance`, data), null),
+
   // What archiving or deleting a card, debt or goal would affect (read, so no handleRequest)
   fetchDeleteImpact: async (accountId) => {
     return api
