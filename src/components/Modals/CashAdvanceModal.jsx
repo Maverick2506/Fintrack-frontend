@@ -6,7 +6,7 @@ import useEscapeClose from "../../hooks/useEscapeClose";
 import { toAmountInput } from "../../utils/formatUtils";
 import { getTorontoTodayStr } from "../../utils/dateUtils";
 import { getClientRefForKey, saveMayHaveLanded } from "../../utils/pendingSubmission";
-import { checkCashAdvance, cashAdvanceToast } from "../../utils/cashAdvance";
+import { checkCashAdvance, cashAdvanceToast, defaultAdvanceName } from "../../utils/cashAdvance";
 import NotesTagsField from "./NotesTagsField";
 
 // Records a cash advance from a card into Checking, or edits one (pass `existing`, a Ledger row).
@@ -38,7 +38,8 @@ const CashAdvanceModal = ({ card, existing, onClose, onSaved, onDelete }) => {
     setSaving(true);
     const payload = {
       amount: check.amount,
-      ...(name.trim() ? { name: name.trim() } : {}),
+      // Cleared while editing: back to the default name (the server only defaults a new one)
+      ...(name.trim() || existing ? { name: name.trim() || defaultAdvanceName(cardName) } : {}),
       ...(notesLoaded ? { notes: notes.trim() || null, tags } : {}),
     };
     try {
@@ -51,7 +52,7 @@ const CashAdvanceModal = ({ card, existing, onClose, onSaved, onDelete }) => {
         );
         pendingRef.current = pending;
         const saved = await dashboardService.addCashAdvance(card.id, { ...body, clientRef });
-        toast.success(cashAdvanceToast(saved, cardName));
+        toast.success(cashAdvanceToast(saved, cardName, check.amount));
       }
       onSaved?.();
       onClose();
@@ -144,7 +145,7 @@ const CashAdvanceModal = ({ card, existing, onClose, onSaved, onDelete }) => {
           </div>
           <div>
             <label htmlFor="advance-name" className="block text-xs text-zinc-300 mb-1.5">
-              Name {!existing && <span className="text-zinc-500">(optional)</span>}
+              Name <span className="text-zinc-500">(optional)</span>
             </label>
             <input
               id="advance-name"
@@ -153,7 +154,7 @@ const CashAdvanceModal = ({ card, existing, onClose, onSaved, onDelete }) => {
               value={name}
               onChange={(e) => setName(e.target.value)}
               className={inputClass}
-              placeholder={`Cash advance from ${cardName}`}
+              placeholder={defaultAdvanceName(cardName)}
               disabled={saving}
             />
           </div>

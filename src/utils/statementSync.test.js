@@ -22,6 +22,12 @@ assert(parseStatementAmount("$1,234.50") === 1234.5, "Parses $1,234.50");
 assert(parseStatementAmount("-20") === -20, "Parses a negative amount (overpaid card, overdrawn Checking)");
 assert(parseStatementAmount("") === null && parseStatementAmount("-") === null && parseStatementAmount("abc") === null, "Empty or non-numbers are null");
 assert(parseStatementAmount("10.005") === 10.01, "Rounds to cents");
+assert(
+  parseStatementAmount("12,50") === 12.5 && parseStatementAmount("12,5") === 12.5 && parseStatementAmount("1.234,50") === 1234.5 &&
+    parseStatementAmount("1 234,50 $") === 1234.5 && parseStatementAmount("-20,25") === -20.25,
+  "A comma before the last 1 or 2 digits is a decimal comma"
+);
+assert(parseStatementAmount("1,234") === 1234 && parseStatementAmount("1,234,567.89") === 1234567.89, "Other commas separate thousands");
 
 const debtUp = describeStatementDifference({ type: "DEBT", appBalance: 1000, actualRaw: "1012.34" });
 assert(debtUp.difference === 12.34 && debtUp.canSave && debtUp.tone === "up", "Debt: statement higher is +$12.34");

@@ -10,9 +10,14 @@ export const SYNC_REASONS = [
   { value: "interest", label: "Interest" },
 ];
 
-// Turns what the user typed ("$1,234.50", "-20") into a number, or null when it isn't one
+// Turns what the user typed ("$1,234.50", "-20") into a number, or null when it isn't one.
+// A comma before the last 1 or 2 digits is a decimal comma ("12,50", "1.234,50"), as on French
+// Canadian keyboards; any other comma separates thousands.
 export const parseStatementAmount = (raw) => {
-  const cleaned = String(raw ?? "").replace(/[^0-9.-]/g, "");
+  const text = String(raw ?? "").trim();
+  const decimalComma = /^(.*),(\d{1,2})(?:\s*\$)?$/.exec(text);
+  const normal = decimalComma ? `${decimalComma[1].replace(/[.,]/g, "")}.${decimalComma[2]}` : text;
+  const cleaned = normal.replace(/[^0-9.-]/g, "");
   if (cleaned === "" || cleaned === "-" || cleaned === ".") return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? round2(n) : null;
