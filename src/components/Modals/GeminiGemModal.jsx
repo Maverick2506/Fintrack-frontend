@@ -100,7 +100,7 @@ const GeminiGemModal = ({ isOpen, onClose }) => {
   };
 
   const handleRegenerateKey = async () => {
-    if (!window.confirm("Are you sure? Regenerating will revoke your existing feed key, and you will need to update the formula in your Google Sheet.")) {
+    if (!window.confirm("Are you sure? Regenerating will revoke your existing feed key, and you will need to paste the new script (or formula) into your Google Sheet.")) {
       return;
     }
     setIsRegenerating(true);
@@ -211,7 +211,7 @@ const GeminiGemModal = ({ isOpen, onClose }) => {
                   <span>How Automated Sync Works (Zero File Downloads)</span>
                 </p>
                 <p className="text-[11px] text-zinc-400 leading-relaxed">
-                  Google Gemini Custom Gems can link directly to a file in your <strong>Google Drive</strong>. When that file updates, your Gem automatically sees the fresh numbers. By pasting the formula below into a Google Sheet once, FinTrack keeps your Drive synchronized forever!
+                  Google Gemini Custom Gems can link directly to a file in your <strong>Google Drive</strong>. When that file updates, your Gem automatically sees the fresh numbers. Set up the script below in a Google Sheet once and it refreshes every hour.
                 </p>
               </div>
 
@@ -238,7 +238,7 @@ const GeminiGemModal = ({ isOpen, onClose }) => {
                           : "text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
-                      ⚡ Apps Script (Instant On-Open)
+                      ⚡ Apps Script (Hourly)
                     </button>
                     <button
                       type="button"
@@ -258,7 +258,7 @@ const GeminiGemModal = ({ isOpen, onClose }) => {
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] text-zinc-400">
-                        <strong className="text-zinc-300">Recommended:</strong> Bypasses Google&apos;s 2-hour formula cache, refreshes on-open, and adds a manual 1-click refresh menu.
+                        <strong className="text-zinc-300">Recommended:</strong> Refreshes every hour and when you open the sheet, and adds a 1-click refresh menu.
                       </span>
                       <button
                         onClick={handleCopyScript}
@@ -284,20 +284,22 @@ const GeminiGemModal = ({ isOpen, onClose }) => {
                     </div>
 
                     <div className="bg-zinc-900/60 rounded-lg p-2.5 border border-white/[0.05] text-[11px] text-zinc-400 space-y-1">
-                      <p className="font-semibold text-zinc-300">Quick 20-Second Setup:</p>
+                      <p className="font-semibold text-zinc-300">Setup (about 2 minutes):</p>
                       <ol className="list-decimal list-inside space-y-0.5 text-zinc-400">
                         <li>Open your sheet at <a href="https://sheets.new" target="_blank" rel="noreferrer" className="text-indigo-400 underline hover:text-indigo-300">sheets.new</a>, name it <strong className="text-zinc-200">FinTrack Live Data</strong>.</li>
                         <li>Click <strong className="text-zinc-200">Extensions &gt; Apps Script</strong>.</li>
                         <li>Delete any placeholder code, paste the copied script, and click <strong className="text-zinc-200">Save (Disk icon)</strong>.</li>
-                        <li>Reload the sheet. It will pull fresh data and add a <strong className="text-zinc-200">FinTrack &gt; 🔄 Refresh Data Now</strong> menu!</li>
+                        <li>In the toolbar, pick <strong className="text-zinc-200">installTrigger</strong> in the function list and click <strong className="text-zinc-200">Run</strong>. Allow access when Google asks.</li>
+                        <li>The numbers appear in a <strong className="text-zinc-200">FinTrack</strong> tab. If another tab holds older FinTrack numbers, delete it so your Gem doesn&apos;t read them.</li>
                       </ol>
+                      <p className="pt-1">Already set up? Paste the script again and run <strong className="text-zinc-200">installTrigger</strong> to get the latest version.</p>
                     </div>
                   </div>
                 ) : (
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] text-zinc-400">
-                        Zero-code dynamic formula with timestamp cache-buster.
+                        No script needed, but Google decides when it refreshes.
                       </span>
                       <button
                         onClick={handleCopyFormula}
@@ -324,9 +326,7 @@ const GeminiGemModal = ({ isOpen, onClose }) => {
 
                     <div className="text-[10px] text-zinc-400 space-y-1 bg-zinc-900/60 rounded-lg p-2 border border-white/[0.05]">
                       <p>Paste into cell <strong className="text-zinc-200">A1</strong> at <a href="https://sheets.new" target="_blank" rel="noreferrer" className="text-indigo-400 underline hover:text-indigo-300">sheets.new</a>.</p>
-                      <p className="text-zinc-500">
-                        💡 <strong>To auto-refresh every minute:</strong> In your Google Sheet, go to <strong className="text-zinc-300">File &gt; Settings &gt; Calculation</strong> and set Recalculation to <strong className="text-zinc-300">&apos;On change and every minute&apos;</strong>.
-                      </p>
+                      <p>Click <strong className="text-zinc-200">Allow access</strong> if the cell asks. For refreshes you can count on, use the Apps Script.</p>
                     </div>
                   </div>
                 )}
