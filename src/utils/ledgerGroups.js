@@ -7,11 +7,14 @@ const monthLabel = (ym) => {
   return new Date(Date.UTC(y, m - 1, 1, 12)).toLocaleDateString("en-US", MONTH_FORMAT);
 };
 
-/** Which Ledger section a row's date falls in, relative to today's YYYY-MM-DD in Toronto. */
-export const getLedgerGroupKey = (dateStr, todayStr) => {
+/**
+ * Which Ledger section a row's date falls in, relative to today's YYYY-MM-DD in Toronto. Future rows
+ * after upcomingUntil (the next payday, see upcomingWindow.js) are Later, not Upcoming.
+ */
+export const getLedgerGroupKey = (dateStr, todayStr, upcomingUntil = null) => {
   const d = String(dateStr || "").slice(0, 10);
   if (!d) return "undated";
-  if (d > todayStr) return "upcoming";
+  if (d > todayStr) return upcomingUntil && d > upcomingUntil ? "later" : "upcoming";
   if (d === todayStr) return "today";
   if (d === addDaysToDateStr(todayStr, -1)) return "yesterday";
   if (d >= getWeekStartStr(todayStr)) return "week";
@@ -20,22 +23,31 @@ export const getLedgerGroupKey = (dateStr, todayStr) => {
 
 const FIXED_LABELS = {
   upcoming: "Upcoming",
+  later: "Later",
   today: "Today",
   yesterday: "Yesterday",
   week: "This week",
   undated: "No date",
 };
 
+// Sections of future rows: on top, in this order, and soonest first when sorted by date
+const FUTURE_KEYS = ["upcoming", "later"];
+
 /**
- * Splits already-sorted Ledger rows into date sections: Upcoming, Today, Yesterday,
+ * Splits already-sorted Ledger rows into date sections: Upcoming, Later, Today, Yesterday,
  * This week, then one per month. Rows keep their order inside a section, except that with
- * sortByDate Upcoming runs soonest first, so the next thing due is on top. Upcoming always
- * comes first; the other sections run newest first, or oldest first when dateDir is "asc".
+ * sortByDate Upcoming and Later run soonest first, so the next thing due is on top. Those two always
+ * come first; the other sections run newest first, or oldest first when dateDir is "asc".
+ * Upcoming ends on upcomingUntil (the next payday); without it, it holds every future row.
  */
-export const groupLedgerRows = (rows, todayStr, { dateDir = "desc", sortByDate = false } = {}) => {
+export const groupLedgerRows = (
+  rows,
+  todayStr,
+  { dateDir = "desc", sortByDate = false, upcomingUntil = null } = {}
+) => {
   const byKey = new Map();
   for (const row of rows) {
-    const key = getLedgerGroupKey(row.date, todayStr);
+    const key = getLedgerGroupKey(row.date, todayStr, upcomingUntil);
     if (!byKey.has(key)) byKey.set(key, []);
     byKey.get(key).push(row);
   }
@@ -48,24 +60,25 @@ export const groupLedgerRows = (rows, todayStr, { dateDir = "desc", sortByDate =
     : key.slice("month:".length);
 
   const dated = [...byKey.keys()]
-    .filter((k) => k !== "upcoming")
+    .filter((k) => !FUTURE_KEYS.includes(k))
     .sort((a, b) => rank(b).localeCompare(rank(a)));
   if (dateDir === "asc") dated.reverse();
 
-  if (sortByDate && byKey.has("upcoming")) {
+  const future = FUTURE_KEYS.filter((k) => byKey.has(k));
+  if (sortByDate) {
     const dateOf = (r) => String(r.date).slice(0, 10);
-    byKey.get("upcoming").sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
+    for (const key of future) byKey.get(key).sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
   }
 
-  const keys = byKey.has("upcoming") ? ["upcoming", ...dated] : dated;
+  const keys = [...future, ...dated];
   return keys.map((key) => ({
     key,
     label: FIXED_LABELS[key] || monthLabel(key.slice("month:".length)),
     rows: byKey.get(key),
-    // Date sorts: one block per day (Upcoming soonest first, past days follow the date
+    // Date sorts: one block per day (Upcoming and Later soonest first, past days follow the date
     // direction). Name or Amount sorts: one undated block, so the sort runs across the section.
     days: sortByDate
-      ? groupRowsByDay(byKey.get(key), key === "upcoming" ? "asc" : dateDir)
+      ? groupRowsByDay(byKey.get(key), FUTURE_KEYS.includes(key) ? "asc" : dateDir)
       : [{ date: null, rows: byKey.get(key), net: getDayNet(byKey.get(key)) }],
   }));
 };

@@ -27,6 +27,7 @@ import SyncStatementModal from "../components/Modals/SyncStatementModal";
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 import { formatCurrency, formatShortDate } from "../utils/formatUtils";
 import { debtPaymentRows, debtPayPrefill, inMonth } from "../utils/debtPaymentRows";
+import { upcomingBillsRange } from "../utils/upcomingWindow";
 import { TRASH_DELETE_DESCRIPTION } from "../utils/undoDelete";
 import ForecastChartCard from "../components/Dashboard/ForecastChartCard";
 import SubscriptionSuggestions from "../components/Dashboard/SubscriptionSuggestions";
@@ -95,31 +96,24 @@ const DashboardPage = () => {
   );
   const loading = dashboardLoading;
 
-  const upcomingBills = useMemo(() => {
-    const raw = dashboardData?.upcomingBills || [];
-    const startStr = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}-01`;
-    const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
-    const endStr = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+  // The current month's bills run to the next payday, even when it is next month
+  const upcomingUntil = dashboardData?.upcomingUntil || null;
+  const { start: upcomingStart, end: upcomingEnd } = upcomingBillsRange(selectedYear, selectedMonth, upcomingUntil);
 
-    return raw.filter((b) => {
-      const d = b.date || b.due_date;
-      return d && d >= startStr && d <= endStr;
-    });
-  }, [dashboardData?.upcomingBills, selectedYear, selectedMonth]);
+  const upcomingBills = useMemo(
+    () => inMonth(dashboardData?.upcomingBills, upcomingStart, upcomingEnd),
+    [dashboardData?.upcomingBills, upcomingStart, upcomingEnd]
+  );
 
   // Next payment of each debt paid by hand (already in Safe to Spend), with a Pay button
   const upcomingDebtPayments = useMemo(
-    () => {
-      const startStr = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}-01`;
-      const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
-      const endStr = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
-      return inMonth(
+    () =>
+      inMonth(
         debtPaymentRows(dashboardData?.upcomingDebtPayments, dashboardData?.debtSummary, torontoToday),
-        startStr,
-        endStr
-      );
-    },
-    [dashboardData?.upcomingDebtPayments, dashboardData?.debtSummary, selectedYear, selectedMonth, torontoToday]
+        upcomingStart,
+        upcomingEnd
+      ),
+    [dashboardData?.upcomingDebtPayments, dashboardData?.debtSummary, upcomingStart, upcomingEnd, torontoToday]
   );
 
   const selectedMonthStr = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}`;
@@ -647,6 +641,7 @@ const DashboardPage = () => {
             <UpcomingBills
               bills={upcomingBills}
               debtPayments={upcomingDebtPayments}
+              until={upcomingUntil}
               onPayDebt={(row) =>
                 openModal("debt", { debtId: row.debtId, debt: row.debt, debtAmount: debtPayPrefill(row) })
               }

@@ -23,7 +23,7 @@ export const debtPaymentRows = (payments, debts, todayStr) =>
     debt: (debts || []).find((d) => d.id === p.debtId) || null,
   }));
 
-/** Rows dated within [startStr, endStr] (the month the Dashboard shows) */
+/** Rows dated within [startStr, endStr] (the days the Dashboard's Upcoming Bills cover) */
 export const inMonth = (rows, startStr, endStr) =>
   (rows || []).filter((r) => {
     const d = String(r.date || "").slice(0, 10);

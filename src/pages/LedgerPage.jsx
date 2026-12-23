@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import {
   Search,
@@ -28,6 +29,7 @@ import AddTransactionModal from "../components/Modals/AddTransactionModal";
 import CompactSummaryBar from "../components/Common/CompactSummaryBar";
 import ConfirmDeleteModal from "../components/Modals/ConfirmDeleteModal";
 import { formatCurrency, formatShortDate } from "../utils/formatUtils";
+import { getUpcomingUntil } from "../utils/upcomingWindow";
 import { TRASH_DELETE_DESCRIPTION } from "../utils/undoDelete";
 import { canEndSeries } from "../utils/endSeries";
 import { confirmAndEndSeries } from "../services/endSeriesAction";
@@ -73,9 +75,24 @@ const ACCOUNT_GLYPHS = {
   SAVINGS_GOAL: PiggyBank,
 };
 
-// Sticky offsets: the app header is h-14; the Upcoming header below it is h-11
-const UPCOMING_HEADER_TOP = "top-14";
-const UPCOMING_DAY_TOP = "top-[100px]";
+// Sticky offsets: the app header is h-14; the Upcoming and Later headers below it are h-11
+const FUTURE_HEADER_TOP = "top-14";
+const FUTURE_DAY_TOP = "top-[100px]";
+// The two closable sections of future rows: Upcoming (to the next payday) stands out, Later is quiet
+const FUTURE_SECTIONS = {
+  upcoming: {
+    note: (until) => `until ${until}`,
+    bar: "bg-[#16140f] hover:bg-[#1b1812]",
+    label: "text-amber-300",
+    count: "bg-amber-500/10 text-amber-300 border-amber-500/20",
+  },
+  later: {
+    note: (until) => `after ${until}`,
+    bar: "bg-[#141416] hover:bg-[#1a1a1d]",
+    label: "text-zinc-400",
+    count: "bg-white/[0.04] text-zinc-400 border-white/10",
+  },
+};
 // Pointer screens: rows end with three 40 px action buttons (gap 12 px, row padding 16 px), so
 // headers pad their totals by the same 148 px to line up with the row amounts
 const POINTER_TOTALS_PAD = "pr-[148px]";
@@ -137,8 +154,8 @@ const LedgerPage = () => {
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
   const [isBulkMarking, setIsBulkMarking] = useState(false);
 
-  // Upcoming starts closed; swipe actions show on phones and touch screens
-  const [isUpcomingOpen, setIsUpcomingOpen] = useState(false);
+  // Upcoming and Later start closed; swipe actions show on phones and touch screens
+  const [openFuture, setOpenFuture] = useState({ upcoming: false, later: false });
   const [swipeOpen, setSwipeOpen] = useState(null); // { id, action }
   const isTouchList = useMediaQuery("(max-width: 639px), (pointer: coarse)");
   // From 1024 px the filters sit inline; below that they live in the Filter sheet
@@ -478,38 +495,44 @@ const LedgerPage = () => {
   }, [baseRows, search, sortKey, sortDir, typeFilter, categoryFilter, monthFilter, tagFilter]);
 
   const todayStr = getTorontoTodayStr();
+  // Upcoming stops at the next payday, the one Safe to Spend uses (same query as the Dashboard)
+  const { data: forecast } = useQuery({
+    queryKey: ["forecast"],
+    queryFn: () => dashboardService.fetchForecast(60),
+  });
+  const upcomingUntil = getUpcomingUntil(todayStr, forecast?.nextPayday);
   const groups = useMemo(
     () =>
       groupLedgerRows(filtered, todayStr, {
         dateDir: sortKey === "date" ? sortDir : "desc",
         sortByDate: sortKey === "date",
+        upcomingUntil,
       }),
-    [filtered, todayStr, sortKey, sortDir]
+    [filtered, todayStr, sortKey, sortDir, upcomingUntil]
   );
 
   // Rows on screen, in screen order: select all, Shift ranges and bulk actions only touch these
   const visibleRows = useMemo(
     () =>
       groups.flatMap((g) =>
-        g.key === "upcoming" && !isUpcomingOpen ? [] : g.days.flatMap((d) => d.rows)
+        g.key in FUTURE_SECTIONS && !openFuture[g.key] ? [] : g.days.flatMap((d) => d.rows)
       ),
-    [groups, isUpcomingOpen]
+    [groups, openFuture]
   );
   const visibleIndex = useMemo(
     () => new Map(visibleRows.map((r, idx) => [r, idx])),
     [visibleRows]
   );
 
-  const toggleUpcoming = () => {
-    if (isUpcomingOpen) {
+  const toggleFuture = (group) => {
+    if (openFuture[group.key]) {
       // Rows that get hidden drop out of the selection
-      const upcomingIds = new Set(
-        (groups.find((g) => g.key === "upcoming")?.rows || []).map((r) => r.id)
-      );
-      setSelectedIds((prev) => new Set([...prev].filter((id) => !upcomingIds.has(id))));
-      setLastClickedIndex(null);
+      const hiddenIds = new Set(group.rows.map((r) => r.id));
+      setSelectedIds((prev) => new Set([...prev].filter((id) => !hiddenIds.has(id))));
     }
-    setIsUpcomingOpen((open) => !open);
+    // Opening or closing a section moves the rows below it, so a Shift range starts over
+    setLastClickedIndex(null);
+    setOpenFuture((open) => ({ ...open, [group.key]: !open[group.key] }));
   };
 
   // One selected row of a recurring series (income and transfers too) can end its series
@@ -584,28 +607,26 @@ const LedgerPage = () => {
     else openEdit(row);
   };
 
-  const totalIncome = filtered
-    .filter((r) => r.type === "income")
-    .reduce((s, r) => s + r.amount, 0);
-  const totalExpense = filtered
-    .filter((r) => r.type === "expense")
-    .reduce((s, r) => s + r.amount, 0);
-
   const clearedIncome = filtered
     .filter((r) => r.type === "income" && r.is_paid)
     .reduce((s, r) => s + r.amount, 0);
-  const pendingIncome = filtered
-    .filter((r) => r.type === "income" && !r.is_paid)
+  // Unpaid rows stop at the next payday like the Upcoming section; a month the user picks counts whole
+  const pendingRows = filtered.filter(
+    (r) => !r.is_paid && (monthFilter !== "all" || String(r.date).slice(0, 10) <= upcomingUntil)
+  );
+  const pendingIncome = pendingRows
+    .filter((r) => r.type === "income")
     .reduce((s, r) => s + r.amount, 0);
 
   const clearedExpense = filtered
     .filter((r) => r.type === "expense" && r.is_paid)
     .reduce((s, r) => s + r.amount, 0);
-  const pendingExpense = filtered
-    .filter((r) => r.type === "expense" && !r.is_paid)
+  const pendingExpense = pendingRows
+    .filter((r) => r.type === "expense")
     .reduce((s, r) => s + r.amount, 0);
 
   const clearedNet = clearedIncome - clearedExpense;
+  const projectedNet = clearedNet + pendingIncome - pendingExpense;
 
   const renderAmount = (row) => {
     if (row.type === "income") {
@@ -642,12 +663,12 @@ const LedgerPage = () => {
 
   // Icon, "Name [Overdue]" over "Category · Account", then the amount; ~56 px tall
   // showDate: Name and Amount sorts have no day headers, so the row carries its date
-  const renderRowContent = (row, isUpcoming, showDate) => {
+  const renderRowContent = (row, isFuture, showDate) => {
     const isSelected = selectedIds.has(row.id);
     const tag = getLedgerRowTag(row, todayStr);
     const { from, to, direction } = getLedgerAccountLine(row);
     const rowTags = tagsOf(row);
-    const dim = isUpcoming && !isSelected ? "opacity-75" : "";
+    const dim = isFuture && !isSelected ? "opacity-75" : "";
     return (
       <div
         className={`flex items-center gap-3 pl-4 pr-4 py-2 min-h-14 ${
@@ -777,7 +798,7 @@ const LedgerPage = () => {
     );
   };
 
-  const renderRow = (row, isUpcoming, showDate) => {
+  const renderRow = (row, isFuture, showDate) => {
     if (isTouchList) {
       return (
         <SwipeableRow
@@ -791,7 +812,7 @@ const LedgerPage = () => {
           onTap={() => handleRowActivate(row)}
           onLongPress={isSelecting ? undefined : () => startSelection(row)}
         >
-          {renderRowContent(row, isUpcoming, showDate)}
+          {renderRowContent(row, isFuture, showDate)}
         </SwipeableRow>
       );
     }
@@ -811,27 +832,35 @@ const LedgerPage = () => {
         }}
         className="group cursor-pointer select-none hover:bg-white/[0.025] focus-visible:outline-none focus-visible:bg-white/[0.04]"
       >
-        {renderRowContent(row, isUpcoming, showDate)}
+        {renderRowContent(row, isFuture, showDate)}
       </div>
     );
   };
 
-  const renderUpcomingHeader = (group) => {
+  const renderFutureHeader = (group) => {
     const { count, moneyIn, moneyOut } = summarizeLedgerGroup(group.rows);
-    const Chevron = isUpcomingOpen ? ChevronDown : ChevronRight;
+    const isOpen = openFuture[group.key];
+    const Chevron = isOpen ? ChevronDown : ChevronRight;
+    const look = FUTURE_SECTIONS[group.key];
     return (
       <button
         type="button"
-        onClick={toggleUpcoming}
-        aria-expanded={isUpcomingOpen}
-        className={`sticky ${UPCOMING_HEADER_TOP} z-20 w-full h-11 px-4 ${isTouchList ? "" : POINTER_TOTALS_PAD} flex items-center justify-between gap-3 text-left bg-[#16140f] hover:bg-[#1b1812] border-b border-white/[0.05] cursor-pointer`}
+        onClick={() => toggleFuture(group)}
+        aria-expanded={isOpen}
+        className={`sticky ${FUTURE_HEADER_TOP} z-20 w-full h-11 px-4 ${isTouchList ? "" : POINTER_TOTALS_PAD} flex items-center justify-between gap-3 text-left ${look.bar} border-b border-white/[0.05] cursor-pointer`}
       >
         <span className="flex items-center gap-1.5 min-w-0">
           <Chevron size={14} className="text-zinc-400 shrink-0" />
-          <span className="text-[11px] font-semibold text-amber-300 uppercase tracking-wider">
-            {group.label}
+          {/* The date goes under the label, so two totals still fit beside it on a 360 px phone */}
+          <span className="flex flex-col min-w-0 leading-tight">
+            <span className={`text-[11px] font-semibold ${look.label} uppercase tracking-wider`}>
+              {group.label}
+            </span>
+            <span className="text-[10px] text-zinc-500 tabular-nums whitespace-nowrap">
+              {look.note(formatShortDate(upcomingUntil))}
+            </span>
           </span>
-          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 tabular-nums">
+          <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border tabular-nums ${look.count}`}>
             {count}
           </span>
         </span>
@@ -844,14 +873,14 @@ const LedgerPage = () => {
   };
 
   const renderGroup = (group) => {
-    const isUpcoming = group.key === "upcoming";
-    const isHidden = isUpcoming && !isUpcomingOpen;
+    const isFuture = group.key in FUTURE_SECTIONS;
+    const isHidden = isFuture && !openFuture[group.key];
     // Today and Yesterday hold one day, whose header already says so
     const showSectionLabel =
-      !isUpcoming && (sortKey !== "date" || (group.key !== "today" && group.key !== "yesterday"));
+      !isFuture && (sortKey !== "date" || (group.key !== "today" && group.key !== "yesterday"));
     return (
       <section key={group.key}>
-        {isUpcoming && renderUpcomingHeader(group)}
+        {isFuture && renderFutureHeader(group)}
         {showSectionLabel && (
           <div className="px-4 pt-4 pb-1.5 text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
             {group.label}
@@ -863,7 +892,7 @@ const LedgerPage = () => {
             <div key={day.date ?? "sorted"}>
               {day.date !== null && (
                 <div
-                  className={`sticky ${isUpcoming ? UPCOMING_DAY_TOP : "top-14"} z-10 h-8 px-4 ${isTouchList ? "" : POINTER_TOTALS_PAD} flex items-center justify-between gap-3 text-xs font-medium bg-[#141416] border-y border-white/[0.04]`}
+                  className={`sticky ${isFuture ? FUTURE_DAY_TOP : "top-14"} z-10 h-8 px-4 ${isTouchList ? "" : POINTER_TOTALS_PAD} flex items-center justify-between gap-3 text-xs font-medium bg-[#141416] border-y border-white/[0.04]`}
                 >
                   <span className="text-zinc-300 truncate">{formatDayLabel(day.date, todayStr)}</span>
                   {renderDayNet(day.net)}
@@ -871,7 +900,7 @@ const LedgerPage = () => {
               )}
               <ul className="divide-y divide-white/[0.04]">
                 {day.rows.map((row) => (
-                  <li key={`${row.type}-${row.id}`}>{renderRow(row, isUpcoming, day.date === null)}</li>
+                  <li key={`${row.type}-${row.id}`}>{renderRow(row, isFuture, day.date === null)}</li>
                 ))}
               </ul>
             </div>
@@ -996,11 +1025,11 @@ const LedgerPage = () => {
             value: formatCurrency(clearedNet),
             colorClass: clearedNet >= 0 ? "text-zinc-100" : "text-rose-400",
             subtitle: (pendingIncome > 0 || pendingExpense > 0)
-              ? `Proj: ${formatCurrency(totalIncome - totalExpense)}`
+              ? `Proj: ${formatCurrency(projectedNet)}`
               : "Cleared income minus paid expenses",
             headerBadge: (pendingIncome > 0 || pendingExpense > 0) ? (
               <span className="text-[10px] text-zinc-500 font-medium" title="Projected net if all upcoming items clear">
-                Proj: {formatCurrency(totalIncome - totalExpense)}
+                Proj: {formatCurrency(projectedNet)}
               </span>
             ) : null,
           },

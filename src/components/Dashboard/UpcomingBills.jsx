@@ -79,6 +79,7 @@ const DebtPaymentRow = ({ row, onPay, isSelecting }) => (
 const UpcomingBills = ({
   bills,
   debtPayments = [],
+  until = null, // last day the list covers (the next payday); null for a whole month
   onPayDebt,
   onMarkAsPaid,
   onEdit,
@@ -144,7 +145,7 @@ const UpcomingBills = ({
             Upcoming Bills
           </h2>
           <span className="text-xs font-medium text-zinc-500 tabular-nums">
-            {bills.length + debtPayments.length} due
+            {bills.length + debtPayments.length} due{until && ` by ${shortDate(until)}`}
           </span>
         </div>
 
@@ -339,7 +340,7 @@ const UpcomingBills = ({
         <div className="py-8 flex flex-col items-center justify-center text-center border border-dashed border-white/[0.06] rounded-xl">
           <CheckCircle2 size={18} className="text-emerald-400/80 mb-2" />
           <p className="text-zinc-400 text-xs font-medium">
-            All caught up — no upcoming bills.
+            All caught up — no {until ? `bills due by ${shortDate(until)}` : "upcoming bills"}.
           </p>
         </div>
       )}
