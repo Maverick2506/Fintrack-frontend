@@ -1,7 +1,9 @@
 /* global process */
 import {
   defaultCardPayment,
+  parsePlannedPayment,
   parseStatementDay,
+  plannedPaymentHint,
   statementLines,
   statementDayLabel,
   sinkingFundLine,
@@ -69,6 +71,31 @@ const paidLate = statementLines({ ...st, statementBalance: 0 }, "2026-11-11");
 assert(
   !paidLate.overdue && paidLate.balanceText === "Statement balance $0.00 due Dec 10" && paidLate.dueDate === "2026-12-10",
   `Paid after the due date points at the next due date (got "${paidLate.balanceText}")`
+);
+
+// Planned payment per statement
+assert(parsePlannedPayment("").value === null && parsePlannedPayment(null).error === null, "Empty planned payment: the full statement");
+assert(parsePlannedPayment("300").value === 300 && parsePlannedPayment(" 99.999 ").value === 100, "A planned payment is rounded to cents");
+assert(["0", "-5", "abc", "0.001"].every((v) => parsePlannedPayment(v).error), "0, negatives, text and less than a cent are refused");
+assert(
+  plannedPaymentHint("", true).startsWith("Empty") && plannedPaymentHint("300", true).includes("instead of the full statement") &&
+    plannedPaymentHint("300", false).startsWith("Works once"),
+  "The hint follows the amount and whether the card has a statement"
+);
+const plan = { ...st, plannedPayment: 300, paidSinceStatement: 0, toPay: 300 };
+assert(statementLines(plan, "2026-11-01").plannedText === "$300.00", "Nothing paid yet: the planned amount");
+const planPart = statementLines({ ...plan, paidSinceStatement: 100, toPay: 200 }, "2026-11-11");
+assert(planPart.plannedText === "$200.00 left of $300.00" && planPart.overdue, `Part of the plan paid: overdue for the rest (got ${planPart.plannedText})`);
+const planDone = statementLines({ ...plan, paidSinceStatement: 350, toPay: 0 }, "2026-11-11");
+assert(
+  planDone.plannedText === "$300.00 paid" && planDone.planPaid && !planDone.overdue && !planDone.paid &&
+    planDone.balanceText === "Statement balance $500.00" && planDone.dueDate === "2026-12-10",
+  `Plan paid: the rest is not overdue and the card points at the next due date (got "${planDone.balanceText}", ${planDone.dueDate})`
+);
+assert(statementLines({ ...plan, statementBalance: 120, toPay: 120 }, "2026-11-01").plannedText === "$120.00", "A smaller statement: only what is owed");
+assert(
+  statementLines({ ...plan, statementBalance: 0, toPay: 0 }).plannedText === null && late.plannedText === null,
+  "No planned line on a paid statement or a card without a plan"
 );
 assert(statementDayLabel(1) === "Closes on the 1st" && statementDayLabel(22) === "Closes on the 22nd" && statementDayLabel(13) === "Closes on the 13th", "Ordinals");
 assert(statementDayLabel(31) === "Closes on the 31st (or the month's last day)", "Day 31 mentions short months");
@@ -281,9 +308,12 @@ assert(
   "Bulk: a row with no card id sends no fund bills"
 );
 
-// Card Pay dialog: shared amount > statement balance > full balance
+// Card Pay dialog: shared amount > planned payment > statement balance > full balance
 {
   const card = { currentBalance: 812.4, statement: { statementBalance: 455.1 } };
+  const withPlan = (toPay) => ({ ...card, statement: { ...card.statement, plannedPayment: 300, toPay } });
+  assert(defaultCardPayment(withPlan(200)).amount === "200.00" && defaultCardPayment(withPlan(200)).source === "planned", "Pay opens with what is left of the plan");
+  assert(defaultCardPayment(withPlan(0)).source === "statement" && defaultCardPayment(withPlan(200), 60).amount === "60.00", "Plan paid: the statement; a shared amount still wins");
   assert(defaultCardPayment(card).amount === "455.10" && defaultCardPayment(card).source === "statement", "Pay opens with the statement balance");
   assert(defaultCardPayment(card, 60).amount === "60.00" && defaultCardPayment(card, 60).source === "shared", "A shared amount wins");
   assert(defaultCardPayment({ currentBalance: "812.4", statement: { statementBalance: 0 } }).amount === "812.40", "A paid statement falls back to the full balance");

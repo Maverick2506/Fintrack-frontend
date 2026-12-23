@@ -49,6 +49,8 @@ const AddCreditCardPaymentModal = ({
   const creditLimit = parseFloat(card?.creditLimit || 0);
   const minPayment = parseFloat(card?.minimumPayment || 0);
   const statementBalance = Math.min(parseFloat(card?.statement?.statementBalance) || 0, currentBalance);
+  // What is left of the card's planned payment for this statement
+  const plannedLeft = card?.statement?.plannedPayment > 0 ? Math.min(parseFloat(card.statement.toPay) || 0, currentBalance) : 0;
 
   const numAmount = parseFloat(amount) || 0;
   const newBalance = Math.max(0, currentBalance - numAmount);
@@ -170,9 +172,21 @@ const AddCreditCardPaymentModal = ({
                     setAmount(currentBalance.toFixed(2));
                     setError(null);
                   }}
-                  className="text-[11px] px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 border border-white/10 transition-colors font-medium cursor-pointer"
+                  className="text-[11px] min-h-10 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 border border-white/10 transition-colors font-medium cursor-pointer"
                 >
                   Pay Full ({formatCurrency(currentBalance)})
+                </button>
+              )}
+              {plannedLeft > 0 && plannedLeft < statementBalance && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAmount(plannedLeft.toFixed(2));
+                    setError(null);
+                  }}
+                  className="text-[11px] min-h-10 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 border border-white/10 transition-colors font-medium cursor-pointer"
+                >
+                  Pay Planned ({formatCurrency(plannedLeft)})
                 </button>
               )}
               {statementBalance > 0 && statementBalance < currentBalance && (
@@ -182,7 +196,7 @@ const AddCreditCardPaymentModal = ({
                     setAmount(statementBalance.toFixed(2));
                     setError(null);
                   }}
-                  className="text-[11px] px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 border border-white/10 transition-colors font-medium cursor-pointer"
+                  className="text-[11px] min-h-10 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 border border-white/10 transition-colors font-medium cursor-pointer"
                 >
                   Pay Statement ({formatCurrency(statementBalance)})
                 </button>
@@ -194,7 +208,7 @@ const AddCreditCardPaymentModal = ({
                     setAmount(minPayment.toFixed(2));
                     setError(null);
                   }}
-                  className="text-[11px] px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 border border-white/10 transition-colors font-medium cursor-pointer"
+                  className="text-[11px] min-h-10 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 border border-white/10 transition-colors font-medium cursor-pointer"
                 >
                   Pay Minimum ({formatCurrency(minPayment)})
                 </button>

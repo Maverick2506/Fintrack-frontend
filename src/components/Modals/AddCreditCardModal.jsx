@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { X, CreditCard, Calendar, AlertCircle } from "lucide-react";
 import dashboardService from "../../services/dashboardService";
-import { parseStatementDay, statementDayLabel } from "../../utils/planningAlerts";
+import { parsePlannedPayment, parseStatementDay, statementDayLabel } from "../../utils/planningAlerts";
+import PlannedPaymentField from "./PlannedPaymentField";
 
 const AddCreditCardModal = ({ isOpen, onClose, refreshData }) => {
   const [name, setName] = useState("");
@@ -9,6 +10,7 @@ const AddCreditCardModal = ({ isOpen, onClose, refreshData }) => {
   const [currentBalance, setCurrentBalance] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [statementDay, setStatementDay] = useState("");
+  const [plannedPayment, setPlannedPayment] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -19,6 +21,7 @@ const AddCreditCardModal = ({ isOpen, onClose, refreshData }) => {
     setCurrentBalance("");
     setDueDate("");
     setStatementDay("");
+    setPlannedPayment("");
   };
 
   useEffect(() => {
@@ -43,12 +46,18 @@ const AddCreditCardModal = ({ isOpen, onClose, refreshData }) => {
       setError(parsedDay.error);
       return;
     }
+    const parsedPlan = parsePlannedPayment(plannedPayment);
+    if (parsedPlan.error) {
+      setError(parsedPlan.error);
+      return;
+    }
     const payload = {
       name,
       creditLimit: creditLimit,
       currentBalance: currentBalance || "0",
       dueDate: dueDate || null,
       statementDay: parsedDay.value,
+      plannedPayment: parsedPlan.value,
     };
 
     setIsSubmitting(true);
@@ -205,6 +214,12 @@ const AddCreditCardModal = ({ isOpen, onClose, refreshData }) => {
               </span>
             </div>
           </div>
+          <PlannedPaymentField
+            id="plannedPayment"
+            value={plannedPayment}
+            onChange={setPlannedPayment}
+            hasStatement={Boolean(statementDay && dueDate)}
+          />
           {error && (
             <p className="text-xs text-rose-400 flex items-center gap-1.5 bg-rose-500/10 border border-rose-500/20 rounded-lg p-2.5">
               <AlertCircle size={13} className="shrink-0" />

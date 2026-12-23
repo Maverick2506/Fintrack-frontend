@@ -305,6 +305,14 @@ const CreditCardPage = () => {
                           <dt className="text-zinc-500 min-w-0">{lines.chargesLabel}</dt>
                           <dd className="tabular-nums text-zinc-300 shrink-0">{lines.charges}</dd>
                         </div>
+                        {lines.plannedText && (
+                          <div className="flex items-baseline justify-between gap-3">
+                            <dt className="text-zinc-400 min-w-0">Planned payment</dt>
+                            <dd className={`tabular-nums shrink-0 ${lines.planPaid ? "text-emerald-400" : "text-zinc-100"}`}>
+                              {lines.plannedText}
+                            </dd>
+                          </div>
+                        )}
                       </dl>
                     )}
                     {/* A scheduled payment above the statement: what the rest pays, and a warning above what's owed */}

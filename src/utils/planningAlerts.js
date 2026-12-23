@@ -16,21 +16,46 @@ export const parseStatementDay = (raw) => {
   return { value: day, error: null };
 };
 
+/** Planned payment input: "" means the full statement, otherwise an amount above 0. Returns { value, error }. */
+export const parsePlannedPayment = (raw) => {
+  const text = String(raw ?? "").trim();
+  if (text === "") return { value: null, error: null };
+  const amount = Math.round(Number(text) * 100) / 100;
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { value: null, error: "Planned payment must be more than $0. Leave it empty to plan for the full statement." };
+  }
+  return { value: amount, error: null };
+};
+
+/** What the planned payment field does, next to the input */
+export const plannedPaymentHint = (raw, hasStatement) => {
+  if (!hasStatement) return "Works once the due date and statement day are set.";
+  return parsePlannedPayment(raw).value === null
+    ? "Empty: Safe to Spend sets aside the full statement."
+    : "Safe to Spend sets this aside instead of the full statement.";
+};
+
 /**
- * The two lines under a card's balance, from GET /credit-cards `statement`:
+ * The lines under a card's balance, from GET /credit-cards `statement`:
  * "Statement balance $X due Nov 10" and "New charges since Oct 15 $Y". null without a statement day.
  * Once the statement's due date has passed (todayStr is Toronto today): an unpaid balance is
  * "overdue"; a paid one points at the next statement's due date instead. `dueDate` is the date to
  * show in the card header.
+ * With a planned payment, `plannedText` says what is left of it for this statement; once it is paid,
+ * the rest of the statement is not overdue.
  */
 export const statementLines = (statement, todayStr = null) => {
   if (!statement) return null;
   const paid = statement.statementBalance <= 0;
+  const hasPlan = statement.plannedPayment > 0 && !paid;
+  const planPaid = hasPlan && statement.toPay <= 0;
   const pastDue = Boolean(todayStr && statement.dueDate && statement.dueDate < todayStr);
-  const overdue = pastDue && !paid;
-  const dueDate = pastDue && paid ? statement.nextDueDate || null : statement.dueDate || null;
+  const overdue = pastDue && !paid && !planPaid;
+  const dueDate = pastDue && (paid || planPaid) ? statement.nextDueDate || null : statement.dueDate || null;
   const due = overdue
     ? ` overdue since ${formatShortDate(statement.dueDate)}`
+    : pastDue && planPaid
+    ? "" // the next due date is for the next statement, not for what is left of this one
     : dueDate
     ? ` due ${formatShortDate(dueDate)}`
     : "";
@@ -41,6 +66,14 @@ export const statementLines = (statement, todayStr = null) => {
     chargesLabel: `New charges since ${formatShortDate(statement.statementDate)}`,
     charges: formatCurrency(statement.newCharges),
     chargesText: `New charges since ${formatShortDate(statement.statementDate)} ${formatCurrency(statement.newCharges)}`,
+    plannedText: !hasPlan
+      ? null
+      : planPaid
+      ? `${formatCurrency(statement.plannedPayment)} paid`
+      : statement.paidSinceStatement > 0
+      ? `${formatCurrency(statement.toPay)} left of ${formatCurrency(statement.plannedPayment)}`
+      : formatCurrency(statement.toPay),
+    planPaid,
     paid,
     overdue,
     dueDate,
@@ -329,14 +362,16 @@ export const suggestionAcceptedToast = (s, result) =>
   `${result?.title || s.title} is now a monthly subscription${result?.nextDate ? `. Next charge ${formatShortDate(result.nextDate)}` : ""}.`;
 
 /**
- * What the card Pay dialog opens with: a shared alert's amount, else the statement balance when there is
- * one owing, else the full balance. Amounts as "123.45" for the number box; source says which was used.
+ * What the card Pay dialog opens with: a shared alert's amount, else what is left of the card's planned
+ * payment, else the statement balance when there is one owing, else the full balance. Amounts as "123.45" for the number box; source says which was used.
  */
 export const defaultCardPayment = (card, initialAmount = null) => {
   const shared = parseFloat(initialAmount);
   if (shared > 0) return { amount: shared.toFixed(2), source: "shared" };
   const balance = parseFloat(card?.currentBalance ?? card?.initialBalance ?? 0) || 0;
   const statement = parseFloat(card?.statement?.statementBalance) || 0;
+  const planned = card?.statement?.plannedPayment > 0 ? parseFloat(card.statement.toPay) || 0 : 0;
+  if (planned > 0 && balance > 0) return { amount: Math.min(planned, balance).toFixed(2), source: "planned" };
   if (statement > 0 && balance > 0) return { amount: Math.min(statement, balance).toFixed(2), source: "statement" };
   if (balance > 0) return { amount: balance.toFixed(2), source: "balance" };
   return { amount: "", source: null };
