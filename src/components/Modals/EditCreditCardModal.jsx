@@ -2,13 +2,15 @@ import { useState, useEffect } from "react";
 import { toAmountInput } from "../../utils/formatUtils";
 import { X, CreditCard, Calendar, AlertCircle } from "lucide-react";
 import dashboardService from "../../services/dashboardService";
-import { parseStatementDay, statementDayLabel } from "../../utils/planningAlerts";
+import { parsePlannedPayment, parseStatementDay, statementDayLabel } from "../../utils/planningAlerts";
+import PlannedPaymentField from "./PlannedPaymentField";
 
 const EditCreditCardModal = ({ isOpen, onClose, refreshData, card }) => {
   const [name, setName] = useState("");
   const [creditLimit, setCreditLimit] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [statementDay, setStatementDay] = useState("");
+  const [plannedPayment, setPlannedPayment] = useState("");
   const [currentBalance, setCurrentBalance] = useState("");
   const [initialCurrentBalance, setInitialCurrentBalance] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -22,6 +24,7 @@ const EditCreditCardModal = ({ isOpen, onClose, refreshData, card }) => {
         card.dueDate ? String(card.dueDate).slice(0, 10) : ""
       );
       setStatementDay(card.statementDay ? String(card.statementDay) : "");
+      setPlannedPayment(toAmountInput(card.plannedPayment));
       const initBal = card.currentBalance ?? card.initialBalance ?? "";
       setCurrentBalance(initBal);
       setInitialCurrentBalance(initBal);
@@ -48,6 +51,11 @@ const EditCreditCardModal = ({ isOpen, onClose, refreshData, card }) => {
       setError(parsedDay.error);
       return;
     }
+    const parsedPlan = parsePlannedPayment(plannedPayment);
+    if (parsedPlan.error) {
+      setError(parsedPlan.error);
+      return;
+    }
 
     setIsSubmitting(true);
     setError(null);
@@ -57,6 +65,7 @@ const EditCreditCardModal = ({ isOpen, onClose, refreshData, card }) => {
         creditLimit: parseFloat(creditLimit),
         dueDate: dueDate || null,
         statementDay: parsedDay.value,
+        plannedPayment: parsedPlan.value,
       };
 
       // Only include currentBalance if user explicitly edited it
@@ -212,6 +221,12 @@ const EditCreditCardModal = ({ isOpen, onClose, refreshData, card }) => {
               </span>
             </div>
           </div>
+          <PlannedPaymentField
+            id="plannedPaymentEdit"
+            value={plannedPayment}
+            onChange={setPlannedPayment}
+            hasStatement={Boolean(statementDay && dueDate)}
+          />
           {error && (
             <p className="text-xs text-rose-400 flex items-center gap-1.5 bg-rose-500/10 border border-rose-500/20 rounded-lg p-2.5">
               <AlertCircle size={13} className="shrink-0" />
